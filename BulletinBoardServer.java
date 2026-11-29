@@ -404,7 +404,7 @@ final class OpenConnection implements Runnable {
     private Group getGroupById(int id) {
         if (id < 0 || id > 5)
             throw new BadRequestException("Group does not exist");
-        return groups.get(i);
+        return groups.get(id);
     }
     
     private Group getGroupByName(String name) throws Exception {
