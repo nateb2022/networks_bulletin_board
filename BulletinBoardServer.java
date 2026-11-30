@@ -246,7 +246,7 @@ final class OpenConnection implements Runnable {
             }
         }
 
-        String body = "{ \"users\": [\"" + String.join("\", \"", usernameList) + "\"]}";
+        String body = "{\"users\": [\"" + String.join("\", \"", usernameList) + "\"]}";
         sendResponse("200 OK", "application/json", body);
     }
 
@@ -334,7 +334,7 @@ final class OpenConnection implements Runnable {
                     "\"group-id\": " + groups.indexOf(group) + ", " +
                     "\"username\": \"" + escapeJson(username) + "\"" +
                 "}" +
-            "}" + CRLF;
+            "}";
         notifyAllGroupMembers(group, notif);
     }
 
@@ -346,7 +346,7 @@ final class OpenConnection implements Runnable {
                     "\"group-id\": " + groups.indexOf(group) + ", " +
                     "\"username\": \"" + escapeJson(username) + "\"" +
                 "}" +
-            "}" + CRLF;
+            "}";
         notifyAllGroupMembers(group, notif);
     }
 
@@ -361,7 +361,7 @@ final class OpenConnection implements Runnable {
                     "\"timestamp\": \"" + formatTimestamp(message.timestamp) + "\", " +
                     "\"subject\": \"" + escapeJson(message.subject) + "\"" +
                 "}" +
-            "}" + CRLF;
+            "}";
         notifyAllGroupMembers(group, notif);
     }
 
@@ -385,7 +385,8 @@ final class OpenConnection implements Runnable {
 
     private void sendResponse(String status, String contentType, String body) throws Exception {
         // Convert once to UTF-8 bytes; the array length is the true Content-Length
-        body += CRLF;
+        if (body.length() > 0)
+            body += CRLF;
         byte[] bodyBytes = body.getBytes(java.nio.charset.StandardCharsets.UTF_8);
 
         String headers = "HTTP/1.0 " + status + CRLF
