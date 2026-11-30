@@ -1,6 +1,8 @@
 # Server Architecture
 
 ### Note that all JSON bodies will be sent as ONE LINE
+### Every server response and notification will have a trailing CRLF
+### The server ALSO expects all requests to end with a trailing empty line (VERY IMPORTANT)
 
 ## HTTP Endpoints
 #### NOTE: I know real HTTP stuff uses JSON bodies for POST requests, but that's kind of annoying with the Project 1 framework so query params will be easier for me to process
@@ -26,13 +28,13 @@
           {
             "message-id": 1234,
             "sender": "Gavin",
-            "timestamp": "2026-11-20T14:46:30Z",
+            "timestamp": "2026-11-20 | 14:46",
             "subject": "Example"
           },
           {
             "message-id": 5678,
             "sender": "Nick",
-            "timestamp": "2026-11-19T14:46:30Z",
+            "timestamp": "2026-11-19 | 14:46",
             "subject": "Example 2"
           }
        ]
@@ -71,6 +73,9 @@
         }
       ]
     }
+- GET /mygroups
+  - No parameters
+  - Returns 200 OK with all groups the user is currently in (same body template as above)
 - POST /groups?group={group}
   - Sent when the user joins a group by id
   - group param can be name or id

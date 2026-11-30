@@ -2,6 +2,7 @@ import java.io.* ;
 import java.net.* ;
 import java.util.* ;
 import java.time.*;
+import java.time.format.*;
 
 public final class BulletinBoardServer {
     public static void main(String[] args) throws Exception {
@@ -83,6 +84,8 @@ final class OpenConnection implements Runnable {
             String requestLine = br.readLine();
             if (requestLine == null)   // client disconnected
                 break;
+            if (requestLine.equals(""))
+                continue;
 
             // Ignore any extra headers
             String header = br.readLine();
@@ -140,6 +143,15 @@ final class OpenConnection implements Runnable {
                         break;
                     case "DELETE":
                         leaveGroup(request.require("group"));
+                        break;
+                    default:
+                        throw new BadRequestException(request.method + " " +  request.path + " does not exist");
+                }
+                break;
+            case "/mygroups":
+                switch (request.method) {
+                    case "GET":
+                        getMyGroups();
                         break;
                     default:
                         throw new BadRequestException(request.method + " " +  request.path + " does not exist");
@@ -217,8 +229,8 @@ final class OpenConnection implements Runnable {
             messages.add(message);
         }
 
-        String body = "{\"message-id\": \"" + message.messageId + "\"}";
-        sendResponse("201 Created", "application/json", body);
+        String responseBody = "{\"message-id\": " + message.messageId + "}";
+        sendResponse("201 Created", "application/json", responseBody);
         sendNewMessageNotif(group, message);
     }
 
@@ -260,10 +272,22 @@ final class OpenConnection implements Runnable {
         for (int i = 0; i < 6; i++) {
             Group group = groups.get(i);
             if (!joinedGroups.contains(group))
-                joinableGroups.add(Integer.toString(i));
+                joinableGroups.add(buildGroupJson(i));
         }
 
         String body = "{\"groups\": [" + String.join(", ", joinableGroups) + "]}";
+        sendResponse("200 OK", "application/json", body);
+    }
+
+    private void getMyGroups() throws Exception {
+        List<String> joinedGroupsOutput = new ArrayList<>();
+        for (int i = 0; i < 6; i++) {
+            Group group = groups.get(i);
+            if (joinedGroups.contains(group))
+                joinedGroupsOutput.add(buildGroupJson(i));
+        }
+
+        String body = "{\"groups\": [" + String.join(", ", joinedGroupsOutput) + "]}";
         sendResponse("200 OK", "application/json", body);
     }
 
@@ -361,6 +385,7 @@ final class OpenConnection implements Runnable {
 
     private void sendResponse(String status, String contentType, String body) throws Exception {
         // Convert once to UTF-8 bytes; the array length is the true Content-Length
+        body += CRLF;
         byte[] bodyBytes = body.getBytes(java.nio.charset.StandardCharsets.UTF_8);
 
         String headers = "HTTP/1.0 " + status + CRLF
@@ -375,6 +400,7 @@ final class OpenConnection implements Runnable {
     }
 
     private static void notifyAllGroupMembers(Group group, String notif) {
+        notif += CRLF;
         synchronized (group.connections) {
             for (OpenConnection connection : group.connections) {
                 sendNotification(connection.os, notif);
@@ -393,26 +419,36 @@ final class OpenConnection implements Runnable {
         }
     }
 
-    private Group getGroup(String param) throws Exception {
+    private static Group getGroup(String param) throws Exception {
         try {
             return getGroupById(Integer.valueOf(param));
-        } catch (Exception e) {
+        } catch (NumberFormatException e) {
             return getGroupByName(param);
         }
     }
 
-    private Group getGroupById(int id) {
+    private static Group getGroupById(int id) throws Exception {
         if (id < 0 || id > 5)
             throw new BadRequestException("Group does not exist");
-        return groups.get(i);
+        return groups.get(id);
     }
     
-    private Group getGroupByName(String name) throws Exception {
+    private static Group getGroupByName(String name) throws Exception {
         for (Group group : groups) {
-            if (group.name = name)
+            if (group.name.equalsIgnoreCase(name))
                 return group;
         }
         throw new BadRequestException("Group does not exist");
+    }
+
+    private static String buildGroupJson(int id) {
+        Group group = groups.get(id);
+        String ret =
+            "{" +
+                "\"group-id\": " + id + ", " +
+                "\"name\": \"" + group.name + "\"" +
+            "}";
+        return ret;
     }
 
     private static String escapeJson(String input) {
@@ -442,7 +478,7 @@ final class OpenConnection implements Runnable {
     }
 
     private static String formatTimestamp(Instant timestamp) {
-        DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd | hh:mm");
+        DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd | HH:mm").withZone(ZoneId.systemDefault());
         return formatter.format(timestamp);
     }
 }
@@ -465,7 +501,7 @@ final class ParsedRequest {
         int lastSpace = requestLine.lastIndexOf(' ');
         if (firstSpace == -1 || lastSpace <= firstSpace
                 || !requestLine.substring(lastSpace + 1).startsWith("HTTP/"))
-            throw new BadRequestException("HTTP request must start with \"HTTP/\"");
+            throw new BadRequestException("HTTP request must contain \"HTTP/\"");
 
         method = requestLine.substring(0, firstSpace);
         String uri = requestLine.substring(firstSpace + 1, lastSpace).trim();
