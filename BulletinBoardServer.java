@@ -7,26 +7,29 @@ import java.time.format.*;
 public final class BulletinBoardServer {
     public static void main(String[] args) throws Exception {
         int port = 6789;
-
-        // Establish the listen socket.
         ServerSocket serverSocket = new ServerSocket(port);
-
-        // Process HTTP service requests in an infinite loop.
         while (true) {
-            // Listen for a TCP connection request.
-            Socket connection = serverSocket.accept();
+            listenForNewConnections(serverSocket);
+        }
+    }
+
+    private static void listenForNewConnections(ServerSocket serverSocket) {
+        Socket connection = serverSocket.accept();
+        try {
+            createThread(connection);
+        } catch (Exception e) {
+            System.out.println(e);
             try {
-                OpenConnection conn = new OpenConnection(connection);
-                new Thread(conn).start();
-            } catch (Exception e) {
-                System.out.println(e);
-                try {
-                    connection.close();
-                } catch (Exception ex) {
-                    System.out.println(ex);
-                }
+                connection.close();
+            } catch (Exception ex) {
+                System.out.println(ex);
             }
         }
+    }
+
+    private static void createThread(Socket connection) throws Exception {
+        OpenConnection conn = new OpenConnection(connection);
+        new Thread(conn).start();
     }
 }
 
@@ -79,7 +82,11 @@ final class OpenConnection implements Runnable {
     private void processRequests() throws Exception {
         InputStream is = socket.getInputStream();
         BufferedReader br = new  BufferedReader(new InputStreamReader(is));
+        readRequestsFrom(br);
+        br.close();
+    }
 
+    private void readRequestsFrom(BufferedReader br) throws Exception {
         while (true) {
             String requestLine = br.readLine();
             if (requestLine == null)   // client disconnected
@@ -100,7 +107,6 @@ final class OpenConnection implements Runnable {
                 handleBadRequest(e);
             }
         }
-        br.close();
     }
 
     private void handleRequest(ParsedRequest request) throws Exception {
@@ -433,7 +439,7 @@ final class OpenConnection implements Runnable {
             throw new BadRequestException("Group does not exist");
         return groups.get(id);
     }
-    
+
     private static Group getGroupByName(String name) throws Exception {
         for (Group group : groups) {
             if (group.name.equalsIgnoreCase(name))
