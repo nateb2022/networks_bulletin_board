@@ -1,8 +1,17 @@
 import json
 import socket
-import os
 import threading
 #This is our node for the queue
+def take_arg(text):
+        """Return (first_arg, rest). The arg may be "double quoted" to include spaces."""
+        text = text.lstrip()
+        if text.startswith('"'):
+            end = text.find('"', 1)
+            if end == -1:
+                raise ValueError("Missing closing quote")
+            return text[1:end], text[end + 1:].strip()
+        arg, _, rest = text.partition(" ")
+        return arg, rest.strip()
 class _Node:
     def __init__(self, value):
         self.value = value
@@ -64,6 +73,7 @@ class queue:
     def __len__(self):
         with self._cond:
             return self._size
+
 class HttpClient:
     def __init__(self, host="localhost", server_port=6789):
         self.socket = socket.create_connection((host, server_port))
@@ -74,7 +84,27 @@ class HttpClient:
         self.username = None
         #Thread that will read the socket, and place the responses in the queue.
         threading.Thread(target=self._read_loop, daemon=True).start()
-
+        threading.Thread(target=self._notification_loop, daemon=True).start()
+    def _notification_loop(self):
+        while True:
+            try:
+                raw = notification = self.notifications.get()
+                # Process the notification
+            except EmptyQueueException:
+                continue
+            try:
+                note = json.loads(raw)
+            except ValueError:
+                continue
+            body = note.get("body", {})
+            if note.get("type") == "new-message":
+                print(f"\n[Group {body['group-id']}] new message #{body['message-id']} "
+                      f"from {body['sender']}: {body['subject']}")
+            elif note.get("type") == "user-connect":
+                print(f"\n[Group {body['group-id']}] {body['username']} joined")
+            elif note.get("type") == "user-disconnect":
+                print(f"\n[Group {body['group-id']}] {body['username']} left")
+                
     def connect(self, username):
         result = self.send_request("POST", "/connection", {"username": username})
         if result is None:
@@ -87,37 +117,39 @@ class HttpClient:
         #400 Cases
         print(f"Connection Failed: {data['message'] if data else status}")
         return False
-
+    
     def _read_loop(self):
-        while True:
-            line = self.reader.readline()
-            if not line:
-                break
-            line = line.decode("utf-8").rstrip("\r\n")
-            if line.startswith("HTTP/"):
-                #Grab status line
-                status_line = int(line.split(" ")[1])
+        try:
+            while True:
+                line = self.reader.readline()
+                if not line:
+                    break
+                line = line.decode("utf-8").rstrip("\r\n")
+                if line.startswith("HTTP/"):
+                    #Grab status line
+                    status_line = int(line.split(" ")[1])
 
-                #read headers
-                content_length = 0
-                while True:
-                    header = self.reader.readline().decode("utf-8").rstrip("\r\n")
-                    if header == "":
-                        break
-                    name, _, value = header.partition(":")
+                    #read headers
+                    content_length = 0
+                    while True:
+                        header = self.reader.readline().decode("utf-8").rstrip("\r\n")
+                        if header == "":
+                            break
+                        name, _, value = header.partition(":")
 
-                    if name.lower() == "content-length":
-                        content_length = int(value.strip())
+                        if name.lower() == "content-length":
+                            content_length = int(value.strip())
 
-                #read body
-                body = self.reader.read(content_length).decode("utf-8")
-                #throw the response in the response queue
-                self.responses.put((status_line, body))
+                    #read body
+                    body = self.reader.read(content_length).decode("utf-8")
+                    #throw the response in the response queue
+                    self.responses.put((status_line, body))
 
-            #for notifications, we will just put them in the notification queue
-            elif line.startswith("{"):
-                self.notifications.put(line)
-            
+                #for notifications, we will just put them in the notification queue
+                elif line.startswith("{"):
+                    self.notifications.put(line)
+        except:
+            print("Error occurred while reading from the socket/Connection Lost")
     def send_request(self, method, path, params):
             try:
                 #checks for parameters and appends them to the path if they exist
@@ -141,12 +173,22 @@ class HttpClient:
                 data = json.loads(body) if body else None
                 return status_line, data
 
-            except OSError as ex:
-                print(f"IOException: {ex}")
+            except (EmptyQueueException, OSError, ValueError) as ex:
+                print(f"Request Failed: {ex}")
                 return None
                
               
-
+    def _call(self, method, path, params, show=True):
+        result = self.send_request(method, path, params or {})
+        if result is None:
+            return None
+        status, data = result
+        if show:
+            if status >= 400 and data:
+                print(f"Error: {data.get('message',status)}")
+            else:
+                print(status, data)
+        return result
     def disconnect(self):
         """Close the HTTP connection"""
         try:
@@ -156,72 +198,42 @@ class HttpClient:
             print(f"IOException: {ex}")
 
     def create_post(self, params):
-        """Send an HTTP request to the server"""
-        try:
-            status_line, data = self.send_request("POST", "/messages", params)
-            print(status_line, data)
-        except OSError as ex:
-            print(f"IOException: {ex}")
-            return None
-    def join_group(self, params):
+        return self._call("POST", "/messages", params)
+    def join_group(self, params, show=False):
         """Join a specific group on the server"""
-        try:
-            status_line, data = self.send_request("POST", "/groups", params)
-            print(status_line, data)
-        except OSError as ex:
-            print(f"IOException: {ex}")
+        result = self._call("POST", "/groups", params, show=False)
+        if result is None:
             return None
+        status, data = result
+        if status != 201:
+            print(f"Error joining group: {data['message'] if data else status}")
+            return None
+        print(f"Successfully joined group: {params['group']}")
+        self.show_group_messages(params)
+        self.get_users(params)
+        return result
     def get_users(self, params):
-        """Get the list of users from the server"""
-        try:
-            status_line, data = self.send_request("GET", "/connection", params)
-            print(status_line, data)
-        except OSError as ex:
-            print(f"IOException: {ex}")
-            return None
+        return self._call("GET", "/connection", params)
     def get_message(self, params):
-        """Get a specific message from the server"""
-        try:
-            status_line, data = self.send_request("GET", "/messages", params)
-            print(status_line, data)
-        except OSError as ex:
-            print(f"IOException: {ex}")
-            return None
+        return self._call("GET", "/messages", params)
     def show_groups(self):
-        """Show all available groups"""
-        try:
-            status_line, data = self.send_request("GET", "/groups", {})
-            print(status_line, data)
-        except OSError as ex:
-            print(f"IOException: {ex}")
-            return None
+        return self._call("GET", "/groups", {})
     def my_groups(self):
         """Show the groups I am a member of"""
-        try:
-            status_line, data = self.send_request("GET", "/mygroups", {})
-            print(status_line, data)
-        except OSError as ex:
-            print(f"IOException: {ex}")
-            return None
+        return self._call("GET", "/mygroups", {})
     def leave_group(self,params):
         """Leave a specific group"""
-        try:
-            status_line, data = self.send_request("DELETE", "/groups", params)
-            print(status_line, data)
-        except OSError as ex:
-            print(f"IOException: {ex}")
-            return None
+        return self._call("DELETE", "/groups", params)
     def show_group_messages(self, params):
         """Show recent messages in a specific group"""
-        try:
-            status_line, data = self.send_request("GET", "/messages", params)
-            print(status_line, data)
-        except OSError as ex:
-            print(f"IOException: {ex}")
-            return None
+        return self._call("GET", "/messages", params)
 
 if __name__ == "__main__":
-    client = HttpClient()
+    try:
+        client = HttpClient()
+    except OSError as ex:
+        print(f"Could not connect to the server: {ex}")
+        raise SystemExit(1)
     while True:
         name = input("Choose a username: ")
         if client.connect(name):
@@ -238,96 +250,57 @@ if __name__ == "__main__":
             elif command.lower() == "help":
                 print("Available commands:")
                 print("  exit - disconnect and exit the client")
-                print("  post <group> <subject> <body> - Create a new post with the specified message")
+                print("  post \"<group_name>\" \"<subject>\" <body> - Create a new post with the specified message")
                 print("  help - Show this help message")
                 print("  show_groups - Show all available groups")
                 print("  my_groups - Show the groups I am a member of")
-                print("  leave_group <group_name> - Leave a specific group")
-                print("  show_group_messages <group> - Show 2 recent messages in a specific group")
-                print("  join <group_name> - Join a specific group")
-                print("  get_users <group> - Get the list of users in a group")
-                print("  get_message <group> <message_id> - Get a specific message")
+                print("  leave_group \"<group_name>\" - Leave a specific group")
+                print("  show_group_messages \"<group_name>\" - Show 2 recent messages in a specific group")
+                print("  join \"<group_name>\" - Join a specific group")
+                print("  get_users \"<group_name>\" - Get the list of users in a group")
+                print("  get_message \"<group_name>\" <message_id> - Get a specific message")
             elif command.lower().startswith("join "):
-                parts = command.split(" ", 1)
-                if len(parts) == 2:
-                    group = parts[1]
-                    params = {
-                        "group": group
-                    }
-                    response = client.join_group(params)
-                    print(f"Server response: {response}")
-                else:
-                    print("Invalid 'join' command format. Use: join <group_name>")
+                group = command.split(" ", 1)[1].strip().strip('"')
+                client.join_group({"group": group})
             elif command.lower() == "show_groups":
                 response = client.show_groups()
-                print(f"Server response: {response}")
             elif command.lower() == "my_groups":
                 response = client.my_groups()
-                print(f"Server response: {response}")
             elif command.lower().startswith("leave_group "):
-                parts = command.split(" ", 1)
-                if len(parts) == 2:
-                    group = parts[1]
-                    params = {
-                        "group": group
-                    }
-                    response = client.leave_group(params)
-                    print(f"Server response: {response}")
+                group = command.split(" ", 1)[1].strip().strip('"')
+                if not group:
+                    print('Use: leave_group "<group_name>"')
                 else:
-                    print("Invalid 'leave_group' command format. Use: leave_group <group_name>")
+                    client.leave_group({"group": group})
             elif command.lower().startswith("show_group_messages "):
-                parts = command.split(" ", 1)
-                if len(parts) == 2:
-                    group = parts[1]
-                    params = {
-                        "group": group
-                    }
-                    response = client.show_group_messages(params)
-                    print(f"Server response: {response}")
+                group = command.split(" ", 1)[1].strip().strip('"')
+                if not group:
+                    print('Use: show_group_messages "<group_name>"')
                 else:
-                    print("Invalid 'show_group_messages' command format. Use: show_group_messages <group_name>")
+                    client.show_group_messages({"group": group})
             elif command.lower().startswith("get_users "):
-                parts = command.split(" ", 1)
-                if len(parts) == 2:
-                    group = parts[1]
-                    params = {
-                        "group": group
-                    }
-                    response = client.get_users(params)
-                    print(f"Server response: {response}")
-                else:
-                    print("Invalid 'get_users' command format. Use: get_users <group_name>")
+                group = command.split(" ", 1)[1].strip().strip('"')
+                client.get_users({"group": group})
             elif command.lower().startswith("get_message "):
                 # splits the command into its components
-                parts = command.split(" ", 2)
-                if len(parts) == 3:
-                    group = parts[1]
-                    message_id = parts[2]
-                    params = {
-                        "group": group,
-                        "messageId": message_id
-                        
-                    }
-                    response = client.get_message(params)
-                    print(f"Server response: {response}")
-                else:
-                    print("Invalid 'get_message' command format. Use: get_message <group> <message_id>")
+                try:
+                    group, message_id = take_arg(command[len("get_message "):])
+                except ValueError as ex:
+                    print(ex)
+                    continue
+                client.get_message({"group": group, "messageId": message_id})
             elif command.lower().startswith("post "):
                 # splits the command into its components
-                parts = command.split(" ", 3)
-                if len(parts) == 4:
-                    group = parts[1]
-                    subject = parts[2]
-                    body = parts[3]
-                    params = {
-                        "group": group,
-                        "subject": subject,
-                        "body": body
-                    }
-                    response = client.create_post(params)
-                    print(f"Server response: {response}")
+                try:
+                    group, rest = take_arg(command[len("post "):])
+                    subject, body = take_arg(rest)
+                except ValueError as ex:
+                    print(ex)
+                    continue
+                if not group or not subject or not body:
+                    print('Use: post <group> <subject> <body>   (quote names with spaces)')
                 else:
-                    print("Invalid 'post' command format. Use: post <group> <subject> <body>")
+                    client.create_post({"group": group, "subject": subject, "body": body})
             
             else:
                 print("Unknown command. Type 'help' for a list of commands.")
