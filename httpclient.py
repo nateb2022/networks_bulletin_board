@@ -42,7 +42,7 @@ class queue:
             if not self._cond.wait_for(lambda: self._size > 0, timeout):
                 raise EmptyQueueException("Queue is empty")
             #if we call pop, the queue is not empty, so we can grab the front node
-            return self._pop()
+            return self.pop()
     def pop(self):
         #using the thread lock, we grab the front node object, change the head pointer to the next node, and return the value of the front node. If the queue is empty, we raise an exception.
         node = self._head
@@ -56,7 +56,7 @@ class queue:
             #this is a non-blocking version of get, it will raise an exception if the queue is empty, rather than waiting for an item to be added, saves threads from being blocked if they are waiting for an item to be added to the queue.
             if self._size == 0:
                 raise EmptyQueueException("Queue is empty")
-            return self._pop()
+            return self.pop()
     def is_empty(self):
         with self._cond:
             return self._size == 0
@@ -71,9 +71,22 @@ class HttpClient:
         self.responses = queue() #These are replies
         self.notifications = queue() #These are captured notifications from the server
         self.lock = threading.Lock()
+        self.username = None
         #Thread that will read the socket, and place the responses in the queue.
         threading.Thread(target=self._read_loop, daemon=True).start()
 
+    def connect(self, username):
+        result = self.send_request("POST", "/connection", {"username": username})
+        if result is None:
+            return False
+        status, data = result
+        if status == 201:
+            self.username = username
+            print(f"Connected as {username}")
+            return True
+        #400 Cases
+        print(f"Connection Failed: {data['message'] if data else status}")
+        return False
 
     def _read_loop(self):
         while True:
@@ -112,6 +125,7 @@ class HttpClient:
                     self.connect()
                 #checks for parameters and appends them to the path if they exist
                 if params:
+                    query_string = ""
                     parts = []
                     for key, value in params.items():
                         #Escapes quotes and backslashes in the parameter values to ensure they are properly formatted for the query string.
@@ -151,97 +165,173 @@ class HttpClient:
         except OSError as ex:
             print(f"IOException: {ex}")
             return None
-    def join_board(self, board_name):
-        """Join a specific board on the server"""
+    def join_group(self, params):
+        """Join a specific group on the server"""
         try:
-            request = f"JOIN {board_name}\r\n"
-            self.socket.sendall(request.encode('utf-8'))
-            response = self.socket.recv(4096).decode('utf-8')
-            return response
+            status_line, data = self.send_request("POST", "/groups", params)
+            print(status_line, data)
         except OSError as ex:
             print(f"IOException: {ex}")
             return None
-    def get_users(self):
+    def get_users(self, params):
         """Get the list of users from the server"""
         try:
-            request = "GET_USERS\r\n"
-            self.socket.sendall(request.encode('utf-8'))
-            response = self.socket.recv(4096).decode('utf-8')
-            return response
+            status_line, data = self.send_request("GET", "/connection", params)
+            print(status_line, data)
         except OSError as ex:
             print(f"IOException: {ex}")
             return None
-    def get_messages(self, message_id):
-        """Get the list of messages from the server"""
+    def get_message(self, params):
+        """Get a specific message from the server"""
         try:
-            request = f"GET_MESSAGES {message_id}\r\n"
-            self.socket.sendall(request.encode('utf-8'))
-            response = self.socket.recv(4096).decode('utf-8')
-            return response
+            status_line, data = self.send_request("GET", "/messages", params)
+            print(status_line, data)
+        except OSError as ex:
+            print(f"IOException: {ex}")
+            return None
+    def show_groups(self):
+        """Show all available groups"""
+        try:
+            status_line, data = self.send_request("GET", "/groups", {})
+            print(status_line, data)
+        except OSError as ex:
+            print(f"IOException: {ex}")
+            return None
+    def my_groups(self):
+        """Show the groups I am a member of"""
+        try:
+            status_line, data = self.send_request("GET", "/mygroups", {})
+            print(status_line, data)
+        except OSError as ex:
+            print(f"IOException: {ex}")
+            return None
+    def leave_group(self,params):
+        """Leave a specific group"""
+        try:
+            status_line, data = self.send_request("DELETE", "/groups", params)
+            print(status_line, data)
+        except OSError as ex:
+            print(f"IOException: {ex}")
+            return None
+    def show_group_messages(self, params):
+        """Show recent messages in a specific group"""
+        try:
+            status_line, data = self.send_request("GET", "/messages", params)
+            print(status_line, data)
         except OSError as ex:
             print(f"IOException: {ex}")
             return None
 
 if __name__ == "__main__":
     client = HttpClient()
-    client.connect()
-    if client.socket is None:
-        print("Failed to connect to the server.")
-
+    while True:
+        name = input("Choose a username: ")
+        if client.connect(name):
+            break
     print("Welcome to the Bulletin Board Client! type exit to quit and help for a list of commands.")
-
     try:
         while True:
             command = input("Enter command: ")
             if command.lower() == "exit":
                 print("Disconnecting from the server...")
                 client.disconnect()
+                client.socket = None
                 break
-            elif command.lower() == "connect":
-                if client.socket is None:
-                    client.connect()
-                    if client.socket is None:
-                        print("Failed to connect to the server.")
-                    else:
-                        print("Connected to the server.")
-                else:
-                    print("Already connected to the server.")
             elif command.lower() == "help":
                 print("Available commands:")
                 print("  exit - disconnect and exit the client")
                 print("  connect - Connect to the server")
-                print("  post <group_id> <subject> <message_content> - Create a new post with the specified message")
+                print("  post <group> <subject> <body> - Create a new post with the specified message")
                 print("  help - Show this help message")
-                print("  join <board_name> - Join a specific board")
-                print("  get_users - Get the list of users")
-                print("  get_messages <message_id> - Get the list of messages")
+                print("  show_groups - Show all available groups")
+                print("  my_groups - Show the groups I am a member of")
+                print("  leave_group <group_name> - Leave a specific group")
+                print("  show_group_messages <group> - Show 2 recent messages in a specific group")
+                print("  join <group_name> - Join a specific group")
+                print("  get_users <group> - Get the list of users in a group")
+                print("  get_message <group> <message_id> - Get a specific message")
             elif command.startswith("join "):
-                board_name = command.split(" ", 1)[1]
-                response = client.join_board(board_name)
+                parts = command.split(" ", 3)
+                if len(parts) == 4:
+                    group = parts[1]
+                    params = {
+                        "group": group
+                    }
+                    response = client.get_message(params)
+                    print(f"Server response: {response}")
+                else:
+                    print("Invalid 'join' command format. Use: join <group_name>")
+            elif command.startswith("show_groups"):
+                response = client.show_groups()
                 print(f"Server response: {response}")
-            elif command == "get_users":
-                response = client.get_users()
+            elif command.startswith("my_groups"):
+                response = client.my_groups()
                 print(f"Server response: {response}")
-            elif command.startswith("get_messages "):
-                message_id = command.split(" ", 1)[1]
-                response = client.get_messages(message_id)
-                print(f"Server response: {response}")
+            elif command.startswith("leave_group "):
+                parts = command.split(" ", 2)
+                if len(parts) == 3:
+                    group = parts[2]
+                    params = {
+                        "group": group
+                    }
+                    response = client.leave_group(params)
+                    print(f"Server response: {response}")
+                else:
+                    print("Invalid 'leave_group' command format. Use: leave_group <group_name>")
+            elif command.startswith("show_group_messages "):
+                parts = command.split(" ", 1)
+                if len(parts) == 3:
+                    group = parts[1]
+                    params = {
+                        "group": group
+                    }
+                    response = client.show_group_messages(params)
+                    print(f"Server response: {response}")
+                else:
+                    print("Invalid 'show_group_messages' command format. Use: show_group_messages <group_name>")
+            elif command.startswith("get_users "):
+                parts = command.split(" ", 2)
+                if len(parts) == 3:
+                    group = parts[2]
+                    params = {
+                        "group": group
+                    }
+                    response = client.get_users(params)
+                    print(f"Server response: {response}")
+                else:
+                    print("Invalid 'get_users' command format. Use: get_users <group_name>")
+            elif command.startswith("get_message "):
+                # splits the command into its components
+                parts = command.split(" ", 3)
+                if len(parts) == 4:
+                    group = parts[1]
+                    message_id = parts[2]
+                    params = {
+                        "group": group,
+                        "messageId": message_id
+                        
+                    }
+                    response = client.get_message(params)
+                    print(f"Server response: {response}")
+                else:
+                    print("Invalid 'get_message' command format. Use: get_message <group> <message_id>")
             elif command.startswith("post "):
                 # splits the command into its components
                 parts = command.split(" ", 3)
                 if len(parts) == 4:
-                    group_id = parts[1]
+                    group = parts[1]
                     subject = parts[2]
-                    message_content = parts[3]
+                    body = parts[3]
                     params = {
-                        "group_id": group_id,
+                        "group": group,
                         "subject": subject,
-                        "message_content": message_content
+                        "body": body
                     }
                     response = client.create_post(params)
                     print(f"Server response: {response}")
                 else:
-                    print("Invalid 'post' command format. Use: post <group_id> <subject> <message_content>")
+                    print("Invalid 'post' command format. Use: post <group> <subject> <body>")
+            
             else:
                 print("Unknown command. Type 'help' for a list of commands.")
                 continue
