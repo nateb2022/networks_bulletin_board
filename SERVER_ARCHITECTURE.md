@@ -45,7 +45,7 @@
   - group param can be name or id
   - Returns 200 OK with the requested message body
 - POST /messages?group={group}&subject={subject}&body={body}
-  - Honestly this one's kinda fucked, sending the body in the URI but it'll get the job done LMAO
+  - Honestly this one's kinda messed up, sending the body in the URI but it'll get the job done
   - group param can be name or id
   - subject and body MUST be wrapped in ""
   - Because of that, if the subject or body contain double quotes or backslashes, they need to be escaped (e.g. subject="he said \"wow\"")
