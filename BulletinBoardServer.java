@@ -15,9 +15,10 @@ public final class BulletinBoardServer {
         }
     }
 
-    private static void listenForNewConnections(ServerSocket serverSocket) throws Exception {
-        Socket connection = serverSocket.accept();
+    private static void listenForNewConnections(ServerSocket serverSocket) {
+        Socket connection = null;
         try {
+            connection = serverSocket.accept();
             createThread(connection);
         } catch (Exception e) {
             System.out.println(e);
@@ -35,7 +36,8 @@ public final class BulletinBoardServer {
     }
 }
 
-// Class that contains all actual bulletin board logic
+// Object to represent an individual client's connection
+// Bulletin board logic is handled by static vars
 final class OpenConnection implements Runnable {
     static final String CRLF = "\r\n";
 
