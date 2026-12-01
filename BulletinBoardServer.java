@@ -15,9 +15,10 @@ public final class BulletinBoardServer {
         }
     }
 
-    private static void listenForNewConnections(ServerSocket serverSocket) throws Exception {
-        Socket connection = serverSocket.accept();
+    private static void listenForNewConnections(ServerSocket serverSocket) {
+        Socket connection = null;
         try {
+            connection = serverSocket.accept();
             createThread(connection);
         } catch (Exception e) {
             System.out.println(e);
