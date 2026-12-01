@@ -36,7 +36,8 @@ public final class BulletinBoardServer {
     }
 }
 
-// Class that contains all actual bulletin board logic
+// Object to represent an individual client's connection
+// Bulletin board logic is handled by static vars
 final class OpenConnection implements Runnable {
     static final String CRLF = "\r\n";
 
