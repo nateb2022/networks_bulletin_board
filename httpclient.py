@@ -104,7 +104,7 @@ class HttpClient:
                     header = self.reader.readline().decode("utf-8").rstrip("\r\n")
                     if header == "":
                         break
-                    name, value = header.partition(":")
+                    name, _, value = header.partition(":")
 
                     if name.lower() == "content-length":
                         content_length = int(value.strip())
@@ -120,18 +120,16 @@ class HttpClient:
             
     def send_request(self, method, path, params):
             try:
-                # checks for a connection and connects if not connected
-                if not self.socket:
-                    self.connect()
                 #checks for parameters and appends them to the path if they exist
+                query_string = "" #this is a catch for requests without params
                 if params:
-                    query_string = ""
+                    
                     parts = []
                     for key, value in params.items():
                         #Escapes quotes and backslashes in the parameter values to ensure they are properly formatted for the query string.
                         escaped = str(value).replace("\\", "\\\\").replace('"', '\\"')
                         #attaches a key to a vaulue for the request
-                        parts.append(f"{key}={escaped}")
+                        parts.append(f'{key}="{escaped}"')
                     #Builds the query string in the "?key="value"&"key2="value2" format and appends it to the path.
                     query_string = "?" + "&".join(parts)
                 #Build the final request line:
@@ -240,7 +238,6 @@ if __name__ == "__main__":
             elif command.lower() == "help":
                 print("Available commands:")
                 print("  exit - disconnect and exit the client")
-                print("  connect - Connect to the server")
                 print("  post <group> <subject> <body> - Create a new post with the specified message")
                 print("  help - Show this help message")
                 print("  show_groups - Show all available groups")
@@ -250,27 +247,27 @@ if __name__ == "__main__":
                 print("  join <group_name> - Join a specific group")
                 print("  get_users <group> - Get the list of users in a group")
                 print("  get_message <group> <message_id> - Get a specific message")
-            elif command.startswith("join "):
-                parts = command.split(" ", 3)
-                if len(parts) == 4:
+            elif command.lower().startswith("join "):
+                parts = command.split(" ", 1)
+                if len(parts) == 2:
                     group = parts[1]
                     params = {
                         "group": group
                     }
-                    response = client.get_message(params)
+                    response = client.join_group(params)
                     print(f"Server response: {response}")
                 else:
                     print("Invalid 'join' command format. Use: join <group_name>")
-            elif command.startswith("show_groups"):
+            elif command.lower() == "show_groups":
                 response = client.show_groups()
                 print(f"Server response: {response}")
-            elif command.startswith("my_groups"):
+            elif command.lower() == "my_groups":
                 response = client.my_groups()
                 print(f"Server response: {response}")
-            elif command.startswith("leave_group "):
-                parts = command.split(" ", 2)
-                if len(parts) == 3:
-                    group = parts[2]
+            elif command.lower().startswith("leave_group "):
+                parts = command.split(" ", 1)
+                if len(parts) == 2:
+                    group = parts[1]
                     params = {
                         "group": group
                     }
@@ -278,9 +275,9 @@ if __name__ == "__main__":
                     print(f"Server response: {response}")
                 else:
                     print("Invalid 'leave_group' command format. Use: leave_group <group_name>")
-            elif command.startswith("show_group_messages "):
+            elif command.lower().startswith("show_group_messages "):
                 parts = command.split(" ", 1)
-                if len(parts) == 3:
+                if len(parts) == 2:
                     group = parts[1]
                     params = {
                         "group": group
@@ -289,10 +286,10 @@ if __name__ == "__main__":
                     print(f"Server response: {response}")
                 else:
                     print("Invalid 'show_group_messages' command format. Use: show_group_messages <group_name>")
-            elif command.startswith("get_users "):
-                parts = command.split(" ", 2)
-                if len(parts) == 3:
-                    group = parts[2]
+            elif command.lower().startswith("get_users "):
+                parts = command.split(" ", 1)
+                if len(parts) == 2:
+                    group = parts[1]
                     params = {
                         "group": group
                     }
@@ -300,10 +297,10 @@ if __name__ == "__main__":
                     print(f"Server response: {response}")
                 else:
                     print("Invalid 'get_users' command format. Use: get_users <group_name>")
-            elif command.startswith("get_message "):
+            elif command.lower().startswith("get_message "):
                 # splits the command into its components
-                parts = command.split(" ", 3)
-                if len(parts) == 4:
+                parts = command.split(" ", 2)
+                if len(parts) == 3:
                     group = parts[1]
                     message_id = parts[2]
                     params = {
@@ -315,7 +312,7 @@ if __name__ == "__main__":
                     print(f"Server response: {response}")
                 else:
                     print("Invalid 'get_message' command format. Use: get_message <group> <message_id>")
-            elif command.startswith("post "):
+            elif command.lower().startswith("post "):
                 # splits the command into its components
                 parts = command.split(" ", 3)
                 if len(parts) == 4:
