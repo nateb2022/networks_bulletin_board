@@ -50,6 +50,7 @@ final class OpenConnection implements Runnable {
 
     // Connection specific fields
     private final List<Group> joinedGroups = new ArrayList<>();
+    private final List<Integer> earliestMessageIds = new ArrayList<>(Arrays.asList(null, null, null, null, null, null));
     private Socket socket;
     public String username;
     public DataOutputStream os;
@@ -84,6 +85,7 @@ final class OpenConnection implements Runnable {
 
     private void readRequestsFrom(BufferedReader br) throws Exception {
         while (true) {
+            System.out.println(earliestMessageIds);
             String requestLine = br.readLine();
             if (requestLine == null)    // client disconnected
                 break;                  // stop the loop
@@ -181,6 +183,8 @@ final class OpenConnection implements Runnable {
         }
 
         Group group = getJoinedGroup(groupParam);
+        if (earliestMessageIds.get(groups.indexOf(group)) > messageId)
+            throw new BadRequestException("You do not have access to this message");
         Message message = group.getMessageById(messageId);
         if (message == null)
             throw new BadRequestException("Message ID does not exist");
@@ -192,7 +196,7 @@ final class OpenConnection implements Runnable {
     // GET /messages?group={group}
     private void getMostRecentMessages(String groupParam) throws Exception {
         Group group = getJoinedGroup(groupParam);
-        List<Message> messages = group.getMostRecentMessages();
+        List<Message> messages = group.getMostRecentMessages(earliestMessageIds.get(groups.indexOf(group)));
 
         List<String> messageStringList = new ArrayList<>();
         for (Message message : messages)
@@ -275,6 +279,7 @@ final class OpenConnection implements Runnable {
 
         joinedGroups.add(group);
         group.addMember(this);
+        earliestMessageIds.set(groups.indexOf(group), group.getSecondMostRecentMessageId());
 
         sendResponse("201 Created", "text/plain", "");
         sendUserConnectNotif(group);
@@ -286,6 +291,7 @@ final class OpenConnection implements Runnable {
 
         joinedGroups.remove(group);
         group.removeMember(this);
+        earliestMessageIds.set(groups.indexOf(group), null);
 
         sendResponse("204 No Content", "text/plain", "");
         sendUserDisconnectNotif(group);
@@ -546,15 +552,20 @@ final class Group {
         }
     }
 
-    public List<Message> getMostRecentMessages() {
+    public int getSecondMostRecentMessageId() {
+        synchronized (messages) {
+            return Math.max(0, messages.size() - 2);
+        }
+    }
+
+    public List<Message> getMostRecentMessages(int firstIndex) {
         List<Message> messageList = new ArrayList<>();
         synchronized (messages) {
             int len = messages.size();
-            for (int i = 1; i <= 2; i++) {
-                if (len < i)
-                    break;
-                messageList.add(messages.get(len - i));
-            }
+            if (len <= 0)
+                return messageList;
+            for (int i = len - 1; i >= firstIndex; i--)
+                messageList.add(messages.get(i));
         }
         return messageList;
     }
