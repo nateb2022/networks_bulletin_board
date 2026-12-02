@@ -21,9 +21,9 @@ On systems where the command to run a Python script would be `python3`, run `mak
 The makefile was written with the intent of allowing multiple system configurations to easily run the project, but if it does not work properly on your system, please run the server and client(s) separately using a terminal or other standard method
 
 ## CLI Usage Instructions
-Commands should follow the criteria found in Project 2 specification document
+Commands should generally follow the criteria found in Project 2 specification document
 
-For specific guidance regarding syntax, type the `help` command
+For specific guidance regarding syntax, type the `help` command after running
 
 ## GUI Usage Instructions
 The GUI is meant to be user-friendly and easy to operate

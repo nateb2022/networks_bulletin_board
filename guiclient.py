@@ -1,4 +1,5 @@
 import json
+import socket
 import tkinter as tk
 from tkinter import ttk
 from httpclient import HttpClient
@@ -15,6 +16,14 @@ class GuiHttpClient(HttpClient):
     def _read_loop(self):
         super()._read_loop()
         self.notifications.put(None)
+
+    # This should (?) shut down the socket and close the connection by calling socket.shutdown() in addition to the disconnect's socket.close()
+    def disconnect(self):
+        try:
+            self.socket.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+        super().disconnect()
 
 class GUI:
     def __init__(self, root):
@@ -59,7 +68,6 @@ class GUI:
         self.group_list.pack(padx=6, pady=4)
         row = ttk.Frame(boards)
         row.pack(pady=(0, 6))
-        ttk.Button(row, text="Refresh", command=self.refresh_groups).pack(side="left", padx=2)
         ttk.Button(row, text="Join", command=self.join_group).pack(side="left", padx=2)
         ttk.Button(row, text="Leave", command=self.leave_group).pack(side="left", padx=2)
 
@@ -67,7 +75,6 @@ class GUI:
         users.grid(row=1, column=0, sticky="nsew", pady=4)
         self.user_list = tk.Listbox(users, width=28, height=12)
         self.user_list.pack(fill="both", expand=True, padx=6, pady=6)
-        ttk.Button(users, text="Refresh users", command=self.refresh_users).pack(fill="x", padx=6, pady=(0, 6))
 
         # Right column
         right = ttk.Frame(root)
@@ -123,7 +130,7 @@ class GUI:
         act = ttk.LabelFrame(root, text="Server activity")
         act.grid(row=2, column=0, columnspan=2, sticky="ew", padx=8, pady=4)
         act.columnconfigure(0, weight=1)
-        self.log_text = tk.Text(act, height=4, state="disabled")
+        self.log_text = tk.Text(act, height=10, state="disabled")
         self.log_text.grid(row=0, column=0, sticky="ew", padx=(6, 0), pady=6)
         sb = ttk.Scrollbar(act, command=self.log_text.yview)
         sb.grid(row=0, column=1, sticky="ns", padx=(0, 6), pady=6)
