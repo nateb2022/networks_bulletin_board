@@ -442,7 +442,7 @@ final class OpenConnection implements Runnable {
             "{" +
                 "\"group-id\": " + groups.indexOf(group) + ", " +
                 "\"message-id\": " + message.messageId + ", " +
-                "\"sender\": \"" + escapeJson(username) + "\", " +
+                "\"sender\": \"" + escapeJson(message.sender) + "\", " +
                 "\"timestamp\": \"" + formatTimestamp(message.timestamp) + "\", " +
                 "\"subject\": \"" + escapeJson(message.subject) + "\"" +
             "}";
