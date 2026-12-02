@@ -16,9 +16,9 @@
   - If connection is successful, server sends 201 Created with no body
   - This will automatically join the user into group `0` (the public group) and send a notification to all users in that group **including the user that just joined**
 - GET /messages?group={group}
-  - Sent when a user joins a new group, including after POST /connection
   - group param can be name or id
-  - Returns 200 OK with the 2 most recent messages
+  - Returns 200 OK with the messages the user has access to
+  - For a freshly joined group, will return the 2 most recent messages
   - Example output body:
   
   ``` json
