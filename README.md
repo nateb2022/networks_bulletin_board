@@ -6,15 +6,19 @@ Our project is divided between the server, implemented as `BulletinBoardServer.j
 As the GUI implementation is extra credit, that has been implemented as its own file in `guiclient.py`
 This uses `tkinter`, which is typically already installed alongside Python; please install it if it is not installed
 
-To test our project, first run `BulletinBoardServer.java`
+To test our project, first compile and run `BulletinBoardServer.java`
 Then, in another terminal, run either `httpclient.py` or  `guiclient.py`
 The two clients are interoperable, and can be tested in multiple instances with any combination of the two
 
 Alternatively, the makefile can allow for a simple run, assuming proper Java/Python installations
 
-Run `make` to start the server and a GUI, `make run-cli` for a server and a CLI, or `make gui` or `make cli` to only run another instance of the GUI/CLI
+On systems where the command to run a Python script would be `python`, run `make` to start the server and a GUI, `make run-cli` for a server and a CLI, or `make gui` or `make cli` to only run another instance of the GUI/CLI
 
-`make clean` should remove the build directory once everything is compiled
+On systems where the command to run a Python script would be `python3`, run `make run-gui-python3` to start a server and a GUI, `make run-cli-python3` for a server and a CLI, or `make gui-python3` or `make cli-python3` to only run another instance of the GUI/CLI
+
+`make clean` or `make clean-python3` should remove the build directory once everything is compiled
+
+The makefile was written with the intent of allowing multiple system configurations to easily run the project, but if it does not work properly on your system, please run the server and client(s) separately using a terminal or other standard method
 
 ## CLI Usage Instructions
 Commands should follow the criteria found in Project 2 specification document
